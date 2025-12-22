@@ -325,8 +325,11 @@ export interface GameState {
   tick: number;
   speed: 0 | 1 | 2 | 3;
   selectedTool: Tool;
-  taxRate: number;
-  effectiveTaxRate: number; // Lagging tax rate that gradually moves toward taxRate (affects demand)
+  taxRateResidential: number;
+  taxRateBusiness: number;
+  effectiveTaxRateResidential: number; // Lagging rate for residential demand
+  effectiveTaxRateBusiness: number; // Lagging rate for commercial/industrial demand
+  taxRatesLinked: boolean; // When true, residential/business tax rates stay in sync
   stats: Stats;
   budget: Budget;
   services: ServiceCoverage;

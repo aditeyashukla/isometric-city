@@ -46,7 +46,10 @@ interface MinState {
   m: number; // month
   d: number; // day
   h: number; // hour
-  t: number; // taxRate
+  t?: number; // legacy taxRate (v1)
+  tr?: number; // residential tax rate
+  tb?: number; // business tax rate
+  tl?: number; // tax rates linked flag (1/0)
   $: number; // money
   g: MinTile[][]; // grid (minified)
   ac?: { id: string; n: string; dir: string; c: boolean; d: boolean }[]; // adjacentCities
@@ -105,14 +108,16 @@ function expandTile(min: MinTile, x: number, y: number): Tile {
  */
 export function compressGameState(state: GameState): string {
   const minState: MinState = {
-    v: 1, // version for future compatibility
+    v: 2, // version for future compatibility
     n: state.cityName,
     s: state.gridSize,
     y: state.year,
     m: state.month,
     d: state.day,
     h: state.hour,
-    t: state.taxRate,
+    tr: state.taxRateResidential,
+    tb: state.taxRateBusiness,
+    tl: state.taxRatesLinked ? 1 : 0,
     $: state.stats.money,
     g: state.grid.map(row => row.map(tile => minifyTile(tile))),
   };
@@ -144,7 +149,7 @@ export function decompressGameState(compressed: string): Partial<GameState> | nu
     const min: MinState = JSON.parse(json);
     
     // Version check for future compatibility
-    if (min.v !== 1) {
+    if (min.v !== 1 && min.v !== 2) {
       console.warn('Unknown share state version:', min.v);
     }
 
@@ -162,6 +167,13 @@ export function decompressGameState(compressed: string): Partial<GameState> | nu
       discovered: city.d,
     })) ?? [];
 
+    const residentialRate = min.tr ?? min.t ?? 9;
+    const businessRate = min.tb ?? min.t ?? 9;
+    const linked = min.tl !== undefined ? min.tl === 1 : residentialRate === businessRate;
+    const normalizedRate = linked
+      ? Math.round((residentialRate + businessRate) / 2)
+      : null;
+
     return {
       cityName: min.n,
       gridSize: min.s,
@@ -169,8 +181,11 @@ export function decompressGameState(compressed: string): Partial<GameState> | nu
       month: min.m,
       day: min.d,
       hour: min.h,
-      taxRate: min.t,
-      effectiveTaxRate: min.t,
+      taxRateResidential: linked ? normalizedRate ?? residentialRate : residentialRate,
+      taxRateBusiness: linked ? normalizedRate ?? businessRate : businessRate,
+      effectiveTaxRateResidential: linked ? normalizedRate ?? residentialRate : residentialRate,
+      effectiveTaxRateBusiness: linked ? normalizedRate ?? businessRate : businessRate,
+      taxRatesLinked: linked,
       grid,
       adjacentCities,
       stats: {

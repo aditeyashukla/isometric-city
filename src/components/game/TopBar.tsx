@@ -155,8 +155,26 @@ export const StatsPanel = React.memo(function StatsPanel() {
 // ============================================================================
 
 export const TopBar = React.memo(function TopBar() {
-  const { state, setSpeed, setTaxRate, isSaving, visualHour } = useGame();
-  const { stats, year, month, day, speed, taxRate, cityName } = state;
+  const {
+    state,
+    setSpeed,
+    setResidentialTaxRate,
+    setBusinessTaxRate,
+    setTaxRatesLinked,
+    isSaving,
+    visualHour,
+  } = useGame();
+  const {
+    stats,
+    year,
+    month,
+    day,
+    speed,
+    taxRateResidential,
+    taxRateBusiness,
+    taxRatesLinked,
+    cityName,
+  } = state;
   
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const formattedDate = `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}-${year}`;
@@ -236,18 +254,50 @@ export const TopBar = React.memo(function TopBar() {
         </div>
         
         <Separator orientation="vertical" className="h-8" />
-        
-        <div className="flex items-center gap-2">
-          <span className="text-muted-foreground text-xs">Tax</span>
-          <Slider
-            value={[taxRate]}
-            onValueChange={(value) => setTaxRate(value[0])}
-            min={0}
-            max={100}
-            step={1}
-            className="w-16"
-          />
-          <span className="text-foreground text-xs font-mono tabular-nums w-8">{taxRate}%</span>
+
+        <div className="flex flex-col gap-1 min-w-[180px]">
+          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+            <span>Taxes</span>
+            <button
+              onClick={() => setTaxRatesLinked(!taxRatesLinked)}
+              className={`rounded-sm border px-2 py-0.5 text-[10px] transition-colors ${
+                taxRatesLinked
+                  ? 'border-primary/50 text-primary hover:bg-primary/10'
+                  : 'border-border text-muted-foreground hover:text-foreground hover:bg-accent/20'
+              }`}
+            >
+              {taxRatesLinked ? 'Linked' : 'Separate'}
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-green-500 w-6">Res</span>
+            <Slider
+              value={[taxRateResidential]}
+              onValueChange={(value) => setResidentialTaxRate(value[0])}
+              min={0}
+              max={100}
+              step={1}
+              className="w-24"
+            />
+            <span className="text-foreground text-[10px] font-mono tabular-nums w-8 text-right">
+              {taxRateResidential}%
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-blue-500 w-6">Biz</span>
+            <Slider
+              value={[taxRateBusiness]}
+              onValueChange={(value) => setBusinessTaxRate(value[0])}
+              min={0}
+              max={100}
+              step={1}
+              disabled={taxRatesLinked}
+              className={`w-24 ${taxRatesLinked ? 'opacity-60' : ''}`}
+            />
+            <span className="text-foreground text-[10px] font-mono tabular-nums w-8 text-right">
+              {taxRateBusiness}%
+            </span>
+          </div>
         </div>
       </div>
     </div>

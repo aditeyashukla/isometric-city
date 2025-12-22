@@ -50,7 +50,9 @@ type GameContextValue = {
   state: GameState;
   setTool: (tool: Tool) => void;
   setSpeed: (speed: 0 | 1 | 2 | 3) => void;
-  setTaxRate: (rate: number) => void;
+  setResidentialTaxRate: (rate: number) => void;
+  setBusinessTaxRate: (rate: number) => void;
+  setTaxRatesLinked: (linked: boolean) => void;
   setActivePanel: (panel: GameState['activePanel']) => void;
   setBudgetFunding: (key: keyof Budget, funding: number) => void;
   placeAtTile: (x: number, y: number) => void;
@@ -200,9 +202,31 @@ function loadGameState(): GameState | null {
         if (parsed.hour === undefined) {
           parsed.hour = 12; // Default to noon
         }
-        // Ensure effectiveTaxRate exists for lagging tax effect
-        if (parsed.effectiveTaxRate === undefined) {
-          parsed.effectiveTaxRate = parsed.taxRate ?? 9; // Start at current tax rate
+        const legacyTaxRate = parsed.taxRate ?? 9;
+        if (parsed.taxRateResidential === undefined) {
+          parsed.taxRateResidential = legacyTaxRate;
+        }
+        if (parsed.taxRateBusiness === undefined) {
+          parsed.taxRateBusiness = legacyTaxRate;
+        }
+        if (parsed.effectiveTaxRateResidential === undefined) {
+          parsed.effectiveTaxRateResidential = parsed.effectiveTaxRate ?? parsed.taxRateResidential ?? 9;
+        }
+        if (parsed.effectiveTaxRateBusiness === undefined) {
+          parsed.effectiveTaxRateBusiness = parsed.effectiveTaxRate ?? parsed.taxRateBusiness ?? 9;
+        }
+        if (parsed.taxRatesLinked === undefined) {
+          parsed.taxRatesLinked = parsed.taxRateResidential === parsed.taxRateBusiness;
+        }
+        if (parsed.taxRatesLinked && parsed.taxRateResidential !== parsed.taxRateBusiness) {
+          const averagedRate = clamp(Math.round((parsed.taxRateResidential + parsed.taxRateBusiness) / 2), 0, 100);
+          parsed.taxRateResidential = averagedRate;
+          parsed.taxRateBusiness = averagedRate;
+        }
+        if (parsed.taxRatesLinked && parsed.taxRateResidential !== parsed.taxRateBusiness) {
+          const averagedRate = clamp(Math.round((parsed.taxRateResidential + parsed.taxRateBusiness) / 2), 0, 100);
+          parsed.taxRateResidential = averagedRate;
+          parsed.taxRateBusiness = averagedRate;
         }
         // Migrate constructionProgress for existing buildings (they're already built)
         if (parsed.grid) {
@@ -640,8 +664,40 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, speed }));
   }, []);
 
-  const setTaxRate = useCallback((rate: number) => {
-    setState((prev) => ({ ...prev, taxRate: clamp(rate, 0, 100) }));
+  const setResidentialTaxRate = useCallback((rate: number) => {
+    setState((prev) => {
+      const nextRate = clamp(rate, 0, 100);
+      if (prev.taxRatesLinked) {
+        return { ...prev, taxRateResidential: nextRate, taxRateBusiness: nextRate };
+      }
+      return { ...prev, taxRateResidential: nextRate };
+    });
+  }, []);
+
+  const setBusinessTaxRate = useCallback((rate: number) => {
+    setState((prev) => {
+      const nextRate = clamp(rate, 0, 100);
+      if (prev.taxRatesLinked) {
+        return { ...prev, taxRateResidential: nextRate, taxRateBusiness: nextRate };
+      }
+      return { ...prev, taxRateBusiness: nextRate };
+    });
+  }, []);
+
+  const setTaxRatesLinked = useCallback((linked: boolean) => {
+    setState((prev) => {
+      if (linked === prev.taxRatesLinked) return prev;
+      if (!linked) {
+        return { ...prev, taxRatesLinked: false };
+      }
+      const averagedRate = clamp(Math.round((prev.taxRateResidential + prev.taxRateBusiness) / 2), 0, 100);
+      return {
+        ...prev,
+        taxRatesLinked: true,
+        taxRateResidential: averagedRate,
+        taxRateBusiness: averagedRate,
+      };
+    });
   }, []);
 
   const setActivePanel = useCallback(
@@ -885,9 +941,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         if (!parsed.waterBodies) {
           parsed.waterBodies = [];
         }
-        // Ensure effectiveTaxRate exists for lagging tax effect
-        if (parsed.effectiveTaxRate === undefined) {
-          parsed.effectiveTaxRate = parsed.taxRate ?? 9;
+        const legacyTaxRate = parsed.taxRate ?? 9;
+        if (parsed.taxRateResidential === undefined) {
+          parsed.taxRateResidential = legacyTaxRate;
+        }
+        if (parsed.taxRateBusiness === undefined) {
+          parsed.taxRateBusiness = legacyTaxRate;
+        }
+        if (parsed.effectiveTaxRateResidential === undefined) {
+          parsed.effectiveTaxRateResidential = parsed.effectiveTaxRate ?? parsed.taxRateResidential ?? 9;
+        }
+        if (parsed.effectiveTaxRateBusiness === undefined) {
+          parsed.effectiveTaxRateBusiness = parsed.effectiveTaxRate ?? parsed.taxRateBusiness ?? 9;
+        }
+        if (parsed.taxRatesLinked === undefined) {
+          parsed.taxRatesLinked = parsed.taxRateResidential === parsed.taxRateBusiness;
         }
         // Migrate constructionProgress for existing buildings (they're already built)
         if (parsed.grid) {
@@ -1053,8 +1121,26 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (!cityState.waterBodies) {
       cityState.waterBodies = [];
     }
-    if (cityState.effectiveTaxRate === undefined) {
-      cityState.effectiveTaxRate = cityState.taxRate ?? 9;
+    const legacyTaxRate = cityState.taxRate ?? 9;
+    if (cityState.taxRateResidential === undefined) {
+      cityState.taxRateResidential = legacyTaxRate;
+    }
+    if (cityState.taxRateBusiness === undefined) {
+      cityState.taxRateBusiness = legacyTaxRate;
+    }
+    if (cityState.effectiveTaxRateResidential === undefined) {
+      cityState.effectiveTaxRateResidential = cityState.effectiveTaxRate ?? cityState.taxRateResidential ?? 9;
+    }
+    if (cityState.effectiveTaxRateBusiness === undefined) {
+      cityState.effectiveTaxRateBusiness = cityState.effectiveTaxRate ?? cityState.taxRateBusiness ?? 9;
+    }
+    if (cityState.taxRatesLinked === undefined) {
+      cityState.taxRatesLinked = cityState.taxRateResidential === cityState.taxRateBusiness;
+    }
+    if (cityState.taxRatesLinked && cityState.taxRateResidential !== cityState.taxRateBusiness) {
+      const averagedRate = clamp(Math.round((cityState.taxRateResidential + cityState.taxRateBusiness) / 2), 0, 100);
+      cityState.taxRateResidential = averagedRate;
+      cityState.taxRateBusiness = averagedRate;
     }
     if (cityState.grid) {
       for (let y = 0; y < cityState.grid.length; y++) {
@@ -1122,7 +1208,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     state,
     setTool,
     setSpeed,
-    setTaxRate,
+    setResidentialTaxRate,
+    setBusinessTaxRate,
+    setTaxRatesLinked,
     setActivePanel,
     setBudgetFunding,
     placeAtTile,
