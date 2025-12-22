@@ -825,8 +825,11 @@ export function createInitialGameState(size: number = DEFAULT_GRID_SIZE, cityNam
     tick: 0,
     speed: 1,
     selectedTool: 'select',
-    taxRate: 9,
-    effectiveTaxRate: 9, // Start matching taxRate
+    taxRateResidential: 9,
+    taxRateBusiness: 9,
+    effectiveTaxRateResidential: 9, // Start matching residential tax
+    effectiveTaxRateBusiness: 9, // Start matching business tax
+    taxRatesLinked: true,
     stats: createInitialStats(),
     budget: createInitialBudget(),
     services: createServiceCoverage(size),
@@ -1302,8 +1305,17 @@ function evolveBuilding(grid: Tile[][], x: number, y: number, services: ServiceC
 }
 
 // Calculate city stats
-// effectiveTaxRate is the lagged tax rate used for demand calculations
-function calculateStats(grid: Tile[][], size: number, budget: Budget, taxRate: number, effectiveTaxRate: number, services: ServiceCoverage): Stats {
+// effectiveTaxRate values are lagged rates used for demand calculations
+function calculateStats(
+  grid: Tile[][],
+  size: number,
+  budget: Budget,
+  taxRateResidential: number,
+  taxRateBusiness: number,
+  effectiveTaxRateResidential: number,
+  effectiveTaxRateBusiness: number,
+  services: ServiceCoverage
+): Stats {
   let population = 0;
   let jobs = 0;
   let totalPollution = 0;
@@ -1384,15 +1396,19 @@ function calculateStats(grid: Tile[][], size: number, budget: Budget, taxRate: n
   // - Multiplier: At 100% tax, demand is reduced to 0 regardless of other factors
   // - Additive: Small bonus/penalty around the base rate for fine-tuning
   // Base tax rate is 9%, so we calculate relative to that
-  // Uses effectiveTaxRate (lagged) so changes don't impact demand immediately
-  
-  // Tax multiplier: 1.0 at 0% tax, ~1.0 at 9% tax, 0.0 at 100% tax
-  // This ensures high taxes dramatically reduce demand regardless of other factors
-  const taxMultiplier = Math.max(0, 1 - (effectiveTaxRate - 9) / 91);
-  
-  // Small additive modifier for fine-tuning around base rate
-  // At 9% tax: 0. At 0% tax: +18. At 20% tax: -22
-  const taxAdditiveModifier = (9 - effectiveTaxRate) * 2;
+  // Uses effectiveTaxRate values (lagged) so changes don't impact demand immediately
+  const getTaxModifiers = (effectiveRate: number) => {
+    // Tax multiplier: 1.0 at 0% tax, ~1.0 at 9% tax, 0.0 at 100% tax
+    // This ensures high taxes dramatically reduce demand regardless of other factors
+    const multiplier = Math.max(0, 1 - (effectiveRate - 9) / 91);
+    // Small additive modifier for fine-tuning around base rate
+    // At 9% tax: 0. At 0% tax: +18. At 20% tax: -22
+    const additive = (9 - effectiveRate) * 2;
+    return { multiplier, additive };
+  };
+
+  const residentialTax = getTaxModifiers(effectiveTaxRateResidential);
+  const businessTax = getTaxModifiers(effectiveTaxRateBusiness);
   
   const subwayBonus = Math.min(20, subwayTiles * 0.5 + subwayStations * 3);
   
@@ -1438,12 +1454,12 @@ function calculateStats(grid: Tile[][], size: number, budget: Budget, taxRate: n
   
   // Apply tax effect: multiply by tax factor, then add small modifier
   // The multiplier ensures high taxes crush demand; the additive fine-tunes at normal rates
-  const residentialDemand = Math.min(100, Math.max(-100, residentialWithBonuses * taxMultiplier + taxAdditiveModifier));
-  const commercialDemand = Math.min(100, Math.max(-100, commercialWithBonuses * taxMultiplier + taxAdditiveModifier * 0.8));
-  const industrialDemand = Math.min(100, Math.max(-100, industrialWithBonuses * taxMultiplier + taxAdditiveModifier * 0.5));
+  const residentialDemand = Math.min(100, Math.max(-100, residentialWithBonuses * residentialTax.multiplier + residentialTax.additive));
+  const commercialDemand = Math.min(100, Math.max(-100, commercialWithBonuses * businessTax.multiplier + businessTax.additive * 0.8));
+  const industrialDemand = Math.min(100, Math.max(-100, industrialWithBonuses * businessTax.multiplier + businessTax.additive * 0.5));
 
   // Calculate income and expenses
-  const income = Math.floor(population * taxRate * 0.1 + jobs * taxRate * 0.05);
+  const income = Math.floor(population * taxRateResidential * 0.1 + jobs * taxRateBusiness * 0.05);
   
   let expenses = 0;
   expenses += Math.floor(budget.police.cost * budget.police.funding / 100);
@@ -1470,13 +1486,17 @@ function calculateStats(grid: Tile[][], size: number, budget: Budget, taxRate: n
   const environment = Math.min(100, Math.max(0, greenRatio * 200 - pollutionRatio * 100 + 50));
 
   const jobSatisfaction = jobs >= population ? 100 : (jobs / (population || 1)) * 100;
+  const taxWeightTotal = population + jobs;
+  const weightedTaxRate = taxWeightTotal > 0
+    ? (taxRateResidential * population + taxRateBusiness * jobs) / taxWeightTotal
+    : (taxRateResidential + taxRateBusiness) / 2;
   const happiness = Math.min(100, (
     safety * 0.15 +
     health * 0.2 +
     education * 0.15 +
     environment * 0.15 +
     jobSatisfaction * 0.2 +
-    (100 - taxRate * 3) * 0.15
+    (100 - weightedTaxRate * 3) * 0.15
   ));
 
   return {
@@ -1884,14 +1904,25 @@ export function simulateTick(state: GameState): GameState {
   // Update budget costs
   const newBudget = updateBudgetCosts(newGrid, state.budget);
 
-  // Gradually move effectiveTaxRate toward taxRate
+  // Gradually move effective tax rates toward their respective rates
   // This creates a lagging effect so tax changes don't immediately impact demand
   // Rate of change: 3% of difference per tick, so large changes take ~50-80 ticks (~2-3 game days)
-  const taxRateDiff = state.taxRate - state.effectiveTaxRate;
-  const newEffectiveTaxRate = state.effectiveTaxRate + taxRateDiff * 0.03;
+  const residentialTaxDiff = state.taxRateResidential - state.effectiveTaxRateResidential;
+  const businessTaxDiff = state.taxRateBusiness - state.effectiveTaxRateBusiness;
+  const newEffectiveTaxRateResidential = state.effectiveTaxRateResidential + residentialTaxDiff * 0.03;
+  const newEffectiveTaxRateBusiness = state.effectiveTaxRateBusiness + businessTaxDiff * 0.03;
 
-  // Calculate stats (using lagged effectiveTaxRate for demand calculations)
-  const newStats = calculateStats(newGrid, size, newBudget, state.taxRate, newEffectiveTaxRate, services);
+  // Calculate stats (using lagged effective tax rates for demand calculations)
+  const newStats = calculateStats(
+    newGrid,
+    size,
+    newBudget,
+    state.taxRateResidential,
+    state.taxRateBusiness,
+    newEffectiveTaxRateResidential,
+    newEffectiveTaxRateBusiness,
+    services
+  );
   newStats.money = state.stats.money;
 
   // Update money on month change
@@ -1962,7 +1993,8 @@ export function simulateTick(state: GameState): GameState {
     day: newDay,
     hour: newHour,
     tick: newTick,
-    effectiveTaxRate: newEffectiveTaxRate,
+    effectiveTaxRateResidential: newEffectiveTaxRateResidential,
+    effectiveTaxRateBusiness: newEffectiveTaxRateBusiness,
     stats: newStats,
     budget: newBudget,
     services,
@@ -2818,6 +2850,8 @@ export function generateRandomAdvancedCity(size: number = DEFAULT_GRID_SIZE, cit
     }
   }
   
+  const baseTaxRate = 7 + Math.floor(Math.random() * 4); // 7-10%
+
   // Create the final state
   return {
     ...baseState,
@@ -2830,8 +2864,11 @@ export function generateRandomAdvancedCity(size: number = DEFAULT_GRID_SIZE, cit
     tick: 0,
     speed: 1,
     selectedTool: 'select',
-    taxRate: 7 + Math.floor(Math.random() * 4), // 7-10%
-    effectiveTaxRate: 8,
+    taxRateResidential: baseTaxRate,
+    taxRateBusiness: baseTaxRate,
+    effectiveTaxRateResidential: baseTaxRate,
+    effectiveTaxRateBusiness: baseTaxRate,
+    taxRatesLinked: true,
     stats: {
       population: totalPopulation,
       jobs: totalJobs,

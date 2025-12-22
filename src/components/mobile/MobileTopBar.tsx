@@ -84,8 +84,26 @@ export function MobileTopBar({
   onCloseTile: () => void;
   onExit?: () => void;
 }) {
-  const { state, setSpeed, setTaxRate, isSaving, visualHour, saveCity } = useGame();
-  const { stats, year, month, speed, taxRate, cityName } = state;
+  const {
+    state,
+    setSpeed,
+    setResidentialTaxRate,
+    setBusinessTaxRate,
+    setTaxRatesLinked,
+    isSaving,
+    visualHour,
+    saveCity,
+  } = useGame();
+  const {
+    stats,
+    year,
+    month,
+    speed,
+    taxRateResidential,
+    taxRateBusiness,
+    taxRatesLinked,
+    cityName,
+  } = state;
   const [showDetails, setShowDetails] = useState(false);
   const [showExitDialog, setShowExitDialog] = useState(false);
   const [showTaxSlider, setShowTaxSlider] = useState(false);
@@ -102,6 +120,9 @@ export function MobileTopBar({
   }, [onExit]);
 
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const taxSummary = taxRatesLinked
+    ? `${taxRateResidential}%`
+    : `R${taxRateResidential}%/B${taxRateBusiness}%`;
 
   return (
     <>
@@ -228,7 +249,7 @@ export function MobileTopBar({
             }}
           >
             <span className="text-[9px] text-muted-foreground">Tax</span>
-            <span className="text-[10px] font-mono text-foreground">{taxRate}%</span>
+            <span className="text-[10px] font-mono text-foreground">{taxSummary}</span>
           </button>
 
           <div className="flex items-center gap-1">
@@ -240,23 +261,53 @@ export function MobileTopBar({
 
         {/* Tax Slider Row */}
         {showTaxSlider && !selectedTile && (
-          <div className="border-t border-sidebar-border/50 bg-secondary/30 px-3 py-0.5 flex items-center gap-2 text-[10px]">
-            <span className="text-muted-foreground whitespace-nowrap">Tax Rate</span>
-            <Slider
-              value={[taxRate]}
-              onValueChange={(value) => setTaxRate(value[0])}
-              min={0}
-              max={100}
-              step={1}
-              className="flex-1"
-            />
-            <span className="font-mono text-foreground w-8 text-right shrink-0">{taxRate}%</span>
-            <button 
-              onClick={() => setShowTaxSlider(false)} 
-              className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
-            >
-              <CloseIcon size={12} />
-            </button>
+          <div className="border-t border-sidebar-border/50 bg-secondary/30 px-3 py-1 text-[10px]">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground whitespace-nowrap">Taxes</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setTaxRatesLinked(!taxRatesLinked)}
+                  className={`rounded-sm border px-2 py-0.5 text-[10px] transition-colors ${
+                    taxRatesLinked
+                      ? 'border-primary/50 text-primary hover:bg-primary/10'
+                      : 'border-border text-muted-foreground hover:text-foreground hover:bg-accent/20'
+                  }`}
+                >
+                  {taxRatesLinked ? 'Linked' : 'Separate'}
+                </button>
+                <button
+                  onClick={() => setShowTaxSlider(false)}
+                  className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                >
+                  <CloseIcon size={12} />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 mt-1">
+              <span className="text-muted-foreground w-6">Res</span>
+              <Slider
+                value={[taxRateResidential]}
+                onValueChange={(value) => setResidentialTaxRate(value[0])}
+                min={0}
+                max={100}
+                step={1}
+                className="flex-1"
+              />
+              <span className="font-mono text-foreground w-8 text-right shrink-0">{taxRateResidential}%</span>
+            </div>
+            <div className="flex items-center gap-2 mt-1">
+              <span className="text-muted-foreground w-6">Biz</span>
+              <Slider
+                value={[taxRateBusiness]}
+                onValueChange={(value) => setBusinessTaxRate(value[0])}
+                min={0}
+                max={100}
+                step={1}
+                disabled={taxRatesLinked}
+                className={`flex-1 ${taxRatesLinked ? 'opacity-60' : ''}`}
+              />
+              <span className="font-mono text-foreground w-8 text-right shrink-0">{taxRateBusiness}%</span>
+            </div>
           </div>
         )}
 
@@ -404,21 +455,51 @@ export function MobileTopBar({
 
             <Separator />
 
-            {/* Tax slider */}
-            <div className="p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm text-muted-foreground">Tax Rate</span>
-                <span className="text-sm font-mono text-foreground">{taxRate}%</span>
+            {/* Tax sliders */}
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Taxes</span>
+                <button
+                  onClick={() => setTaxRatesLinked(!taxRatesLinked)}
+                  className={`rounded-sm border px-2 py-0.5 text-[10px] transition-colors ${
+                    taxRatesLinked
+                      ? 'border-primary/50 text-primary hover:bg-primary/10'
+                      : 'border-border text-muted-foreground hover:text-foreground hover:bg-accent/20'
+                  }`}
+                >
+                  {taxRatesLinked ? 'Linked' : 'Separate'}
+                </button>
               </div>
-              <Slider
-                value={[taxRate]}
-                onValueChange={(value) => setTaxRate(value[0])}
-                min={0}
-                max={100}
-                step={1}
-                className="w-full"
-              />
-              <div className="flex justify-between mt-1 text-[10px] text-muted-foreground">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs text-muted-foreground">Residential</span>
+                  <span className="text-sm font-mono text-foreground">{taxRateResidential}%</span>
+                </div>
+                <Slider
+                  value={[taxRateResidential]}
+                  onValueChange={(value) => setResidentialTaxRate(value[0])}
+                  min={0}
+                  max={100}
+                  step={1}
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs text-muted-foreground">Business</span>
+                  <span className="text-sm font-mono text-foreground">{taxRateBusiness}%</span>
+                </div>
+                <Slider
+                  value={[taxRateBusiness]}
+                  onValueChange={(value) => setBusinessTaxRate(value[0])}
+                  min={0}
+                  max={100}
+                  step={1}
+                  disabled={taxRatesLinked}
+                  className={taxRatesLinked ? 'opacity-60' : ''}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] text-muted-foreground">
                 <span>0%</span>
                 <span>100%</span>
               </div>
