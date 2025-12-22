@@ -330,6 +330,8 @@ export interface GameState {
   effectiveTaxRateResidential: number; // Lagging rate for residential demand
   effectiveTaxRateBusiness: number; // Lagging rate for commercial/industrial demand
   taxRatesLinked: boolean; // When true, residential/business tax rates stay in sync
+  taxRate?: number; // Legacy single tax rate for older saves
+  effectiveTaxRate?: number; // Legacy single effective tax rate for older saves
   stats: Stats;
   budget: Budget;
   services: ServiceCoverage;
